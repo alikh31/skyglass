@@ -1,0 +1,43 @@
+name: build
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Build debug APK
+        run: ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skyglass-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build libskysource and sky_pipe
+        run: make -C native
+      - name: Smoke test (video through sky_pipe to the reference client)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          (ffmpeg -loglevel error -re -f lavfi -i testsrc2=size=640x360:rate=30 -t 12 \
+             -c:v libx264 -preset ultrafast -tune zerolatency -bf 0 -g 30 -f h264 - \
+             | native/out/sky_pipe -port 8796 -code 1234 -fov 70 -fovv 42) &
+          sleep 2
+          python3 tools/source/probe_client.py 'ws://127.0.0.1:8796/?code=1234&name=ci' --seconds 5 | tee probe.log
+          grep -q 'frames [1-9]' probe.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libskysource-linux-x86_64
+          path: |
+            native/out/libskysource.so
+            native/out/libskysource.a
+            native/out/sky_pipe
+            native/skysource/skysource.h

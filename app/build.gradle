@@ -1,0 +1,38 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'io.github.alikh31.skyglass'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.github.alikh31.skyglass'
+        minSdk 30
+        targetSdk 35
+        versionCode 48
+        versionName "0.18.0"
+    }
+    // Release signing comes from the environment (CI secrets); without it only debug builds are possible.
+    signingConfigs {
+        release {
+            if (System.getenv("SKYGLASS_KEYSTORE")) {
+                storeFile file(System.getenv("SKYGLASS_KEYSTORE"))
+                storePassword System.getenv("SKYGLASS_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("SKYGLASS_KEY_ALIAS")
+                keyPassword System.getenv("SKYGLASS_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv("SKYGLASS_KEYSTORE")) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.zxing:core:3.5.3'
+}
