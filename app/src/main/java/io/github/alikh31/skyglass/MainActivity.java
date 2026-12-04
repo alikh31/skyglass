@@ -285,13 +285,21 @@ public final class MainActivity extends Activity implements SensorEventListener,
     }
 
     private boolean stereoApplied;
+    private long stereoAskedAt;
 
     /** Side-by-side mode on the glasses follows the current source. */
     private void syncStereo() {
         Source s = SourceHub.I.current();
         boolean want = Settings.stereoOutput == Settings.STEREO_FULL_SBS && s != null && s.wantsStereo();
-        if (want == stereoApplied || !(imu instanceof XrealOneImu)) return;
-        if (((XrealOneImu) imu).setStereo(want)) stereoApplied = want;
+        if (!(imu instanceof XrealOneImu)) return;
+        XrealOneImu one = (XrealOneImu) imu;
+        Boolean confirmed = one.stereoConfirmed;
+        // Done when the glasses confirmed the wanted state; otherwise ask again, at most every 5 s.
+        if (confirmed != null ? confirmed == want : (!want && !stereoApplied && stereoAskedAt == 0)) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - stereoAskedAt < 5000) return;
+        stereoAskedAt = now;
+        if (one.setStereo(want)) stereoApplied = want;
     }
 
     /** Re-sends head-locked mode to the glasses (they fall back to a fixed virtual screen on 3D changes). */
@@ -339,6 +347,8 @@ public final class MainActivity extends Activity implements SensorEventListener,
                 Log.w(TAG, "bad rpc_body");
             }
         }
+        if (i.hasExtra("stream_margin")) Settings.streamMarginPct = Math.max(0, Math.min(100, i.getIntExtra("stream_margin", 0)));
+        if (i.hasExtra("aim_rate")) Settings.aimRate = Math.max(0, Math.min(2, i.getIntExtra("aim_rate", 0)));
         if (i.hasExtra("aim_zone")) Settings.aimZonePct = i.getIntExtra("aim_zone", Settings.aimZonePct);
         if (i.hasExtra("decode_inline")) Settings.decodeInline = i.getBooleanExtra("decode_inline", false);
         if (i.hasExtra("stereo_output")) Settings.stereoOutput = Math.max(0, Math.min(2, i.getIntExtra("stereo_output", 0)));

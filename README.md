@@ -21,8 +21,22 @@
 | Android app | [`app/`](./app/) | Pure Java, no AndroidX, OpenGL ES 2.0, minSdk 30. Head-tracked sky view, pluggable remote sources, phone as pointer. |
 | Source contract v1 | [`docs/SOURCE-CONTRACT.md`](./docs/SOURCE-CONTRACT.md) | WebSocket protocol on the local network: panorama, viewport (JPEG / PNG / H.264), pose, pointer. |
 | libskysource | [`native/`](./native/) | Dependency-free C implementation of the source side of the contract (Linux: C compiler, POSIX sockets, pthreads), plus the `sky_pipe` example source. |
+| SteamVR connector (experimental) | [`bridge/steamvr/`](./bridge/steamvr/) | Shows SteamVR games on the glasses: one SteamVR driver plus one Vulkan capture layer, no other program. **Experimental, Linux only, verified on one machine** (NVIDIA). See [its README](./bridge/steamvr/README.md). |
 | Unity example | [`examples/unity/`](./examples/unity/) | C# scripts for a Unity-based source (scripts only; bring your own scenes). |
 | Tools | [`tools/`](./tools/) | `source/probe_client.py` (contract test client), `source/test_source.py` (reference source), `test/` (JVM logic tests), `build_catalog.py` (star data). |
+
+## SteamVR connector (experimental)
+
+> [!WARNING]
+> Linux only, verified on **one machine**: Ubuntu 24.04, X11, NVIDIA RTX 5090 (driver 580), SteamVR 2.19.6.
+> The AMD/Intel (VAAPI) encoder path has never run. The install scripts are **untested** in their
+> current form.
+
+Download `skyglass-steamvr-<version>-linux-x86_64.tar.gz` from [Releases](../../releases) and follow
+[`bridge/steamvr/README.md`](./bridge/steamvr/README.md). Limits: head rotation only (no position);
+the phone pointer is the right-hand controller's aim and trigger only; needs a GPU with hardware H.264
+encoding and a connected display; pairing is a short code over plain WebSocket on the local network;
+a SteamVR update restores the stock compositor until SteamVR is next started through the launch option.
 
 ## Requirements
 

@@ -1,0 +1,20 @@
+# Sky Glass SteamVR connector settings. Lines are key = value; everything is optional.
+
+# port = 8797            # the port the phone connects to
+# name = SteamVR         # the name shown in the app's source list
+# code = 1234            # pairing code; when unset one is generated and kept in ~/.local/state/skyglass/pairing-code
+# eye_width = 1920       # pixels per eye
+# eye_height = 1088
+# fps = 60
+# bitrate_mbps = 50
+# fov = 88               # horizontal degrees per eye at start; the phone then asks for what it needs
+# nvenc_preset = 5       # NVIDIA encoder quality, 1 (fastest) to 7 (best)
+# hand = right           # which hand the phone pointer is: right or left
+# tip_deg = 37.4         # raise or lower if SteamVR's laser sits above or below the phone's beam
+# head_height = 1.6      # metres
+# eye_distance = 0.063   # metres
+# gamepad = none         # a joystick device such as /dev/input/js0: maps an Xbox-style gamepad onto the
+#                        # buttons and sticks of both VR controllers (experimental; SteamVR's own gamepad
+#                        # support should then be off)
+# gpu = nvidia           # set on machines with two graphics chips, to put SteamVR on the NVIDIA one
+# steam_dir = ~/.steam/steam

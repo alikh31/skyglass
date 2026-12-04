@@ -318,8 +318,15 @@ final class ControllerUi {
         l.addView(choiceRow("Stream aiming", Settings.aimZonePct > 0
                         ? "The remote picture stays put while you look around inside a zone, and re-centres when you leave it"
                         : "The remote picture is re-rendered for every head movement",
-                () -> Settings.aimZonePct == 0 ? "Every movement" : Settings.aimZonePct <= 40 ? "Small zones" : "Large zones",
+                () -> Settings.aimZonePct == 0 ? "Off: every movement" : Settings.aimZonePct <= 40 ? "Small zones" : "Large zones",
                 () -> Settings.aimZonePct = Settings.aimZonePct == 0 ? 60 : Settings.aimZonePct > 40 ? 35 : 0));
+        l.addView(stepRow("Stream margin", "How much wider than your view the remote picture is. Smaller is sharper, but the edge shows sooner on fast turns",
+                () -> Settings.streamMarginPct == 0 ? "Automatic" : Settings.streamMarginPct + "%",
+                () -> Settings.streamMarginPct = Math.max(0, Settings.streamMarginPct - 5),
+                () -> Settings.streamMarginPct = Math.min(100, Settings.streamMarginPct + 5)));
+        l.addView(choiceRow("Updates inside the zone", "How often your head position goes to the source while you stay inside a zone (no effect with stream aiming off)",
+                () -> Settings.aimRate == 0 ? "Slow (2 to 20 a second)" : Settings.aimRate == 1 ? "Medium (8 to 40)" : "Fast (20 to 60)",
+                () -> Settings.aimRate = (Settings.aimRate + 1) % 3));
         l.addView(choiceRow("Smoothing", "Steadies small head movements; adds a little lag", () -> HeadSmoother.NAMES[Settings.smooth],
                 () -> Settings.smooth = (Settings.smooth + 1) % 3));
         l.addView(stepRow("Picture size", "Adjust if things look too spread out or too squeezed",

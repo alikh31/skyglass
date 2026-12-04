@@ -21,6 +21,10 @@ final class GlassRenderer {
         float fovV = cal != null ? (float) cal.verticalFovDeg() : PoseHub.I.glassesVFov > 0 ? PoseHub.I.glassesVFov : 27f;
         float fovH = cal != null ? (float) cal.horizontalFovDeg()
                 : (float) Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(fovV / 2)) * lastW / lastH));
+        // Picture size changes how much of the content the display covers: report the angles actually shown.
+        float k = Settings.glassesFovScale;
+        fovH = (float) Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(fovH / 2)) * k));
+        fovV = (float) Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(fovV / 2)) * k));
         return new float[] {lastW, lastH, fovH, fovV, lastHz};
     }
 

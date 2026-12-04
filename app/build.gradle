@@ -7,8 +7,8 @@ android {
         applicationId 'io.github.alikh31.skyglass'
         minSdk 30
         targetSdk 35
-        versionCode 48
-        versionName "0.18.0"
+        versionCode 50
+        versionName "0.19.0"
     }
     // Release signing comes from the environment (CI secrets); without it only debug builds are possible.
     signingConfigs {
