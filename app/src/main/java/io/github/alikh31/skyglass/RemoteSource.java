@@ -202,7 +202,7 @@ final class RemoteSource implements Source {
         double secs = (now - videoStatAt) / 1000.0;
         streamInfo = String.format(java.util.Locale.ROOT, "H.264 %s %.0f°x%.0f°, %.0f frames/s received, %.0f shown, %.1f Mbit/s, new view after %.0f ms%s",
                 vf.stereo, vf.fovH, vf.fovV, videoIn / secs, (shown - lastShown) / secs, videoBytes * 8 / secs / 1e6, latencyMs,
-                Settings.aimZonePct > 0 ? String.format(java.util.Locale.ROOT, ", zone ±%.0f°x±%.0f°, %d refreshes in it, %d re-aims outside", zoneH, zoneV, refreshes, reaims) : "");
+                Settings.aimZonePct > 0 ? String.format(java.util.Locale.ROOT, ", zone ±%.1f°x±%.1f°, %d refreshes in it, %d re-aims outside", zoneH, zoneV, refreshes, reaims) : "");
         reaims = 0;
         refreshes = 0;
         Log.i(TAG, "viewport " + streamInfo);
@@ -258,7 +258,8 @@ final class RemoteSource implements Source {
      * A head that has moved less than STILL_DEG sends nothing (apart from the half-second repeat).
      */
     private static final double[] RANGE = {0.40, 0.75};
-    private static final double[] RATE_HZ = {2, 8, 20};
+    /** Updates a second in the inner, middle and outer part of the zone, for the slow, medium and fast setting. */
+    private static final double[][] RATES = {{2, 8, 20}, {8, 20, 40}, {20, 40, 60}};
     private static final double STILL_DEG = 0.5;
     volatile int refreshes;
     private final float[] aimQ = {1, 0, 0, 0};
@@ -274,7 +275,7 @@ final class RemoteSource implements Source {
      * zone, so the source keeps rendering one steady view and the phone alone follows the head. The zone is
      * what is left of the picture's spare angle after the distance the head can travel while a new view is on
      * its way: zone = (stream angle - glasses angle) / 2 - speed x latency. Inside it the view is refreshed
-     * at a slow rate (see RATE_HZ); leaving it re-centres at once. Every new view is centred on where the head
+     * at a slow rate (see RATES); leaving it re-centres at once. Every new view is centred on where the head
      * will be when it arrives. Returns true when the pose changed.
      */
     private boolean aim(float[] head) {
@@ -282,8 +283,16 @@ final class RemoteSource implements Source {
         if (zones && aimSet && srcFovH > 0) {
             float[] d = GlassRenderer.display();
             double lat = latencyMs / 1000;
-            zoneH = Math.max(2, (srcFovH - d[2]) / 2 - SPEED_H * lat - 1);
-            zoneV = Math.max(2, (srcFovV - d[3]) / 2 - SPEED_V * lat - 1);
+            // With a fixed margin the zone is a share of the spare picture (it cannot also cover the latency);
+            // otherwise it is what is left after the distance the head travels while a new view arrives.
+            double spareH = (srcFovH - d[2]) / 2, spareV = (srcFovV - d[3]) / 2;
+            if (Settings.streamMarginPct > 0) {
+                zoneH = Math.max(0.3, spareH * Settings.aimZonePct / 100.0);
+                zoneV = Math.max(0.3, spareV * Settings.aimZonePct / 100.0);
+            } else {
+                zoneH = Math.max(2, spareH - SPEED_H * lat - 1);
+                zoneV = Math.max(2, spareV - SPEED_V * lat - 1);
+            }
             double dYaw = ((Astro.forwardHeadingDeg(head) - Astro.forwardHeadingDeg(aimQ)) % 360 + 540) % 360 - 180;
             dYaw *= Math.cos(Math.toRadians(Astro.forwardAltitudeDeg(head)));
             double dPitch = Astro.forwardAltitudeDeg(head) - Astro.forwardAltitudeDeg(aimQ);
@@ -292,9 +301,9 @@ final class RemoteSource implements Source {
             long since = System.currentTimeMillis() - aimT;
             if (used <= 1) {
                 // Inside the zone the view is refreshed at a rate that rises towards the edge.
-                if (Math.hypot(dYaw, dPitch) < STILL_DEG && Math.abs(dRoll) < 1) return false;
+                if (Math.hypot(dYaw, dPitch) < Math.min(STILL_DEG, zoneH / 2) && Math.abs(dRoll) < 1) return false;
                 int tier = used < RANGE[0] ? 0 : used < RANGE[1] ? 1 : 2;
-                if (since < 1000 / RATE_HZ[tier]) return false;
+                if (since < 1000 / RATES[Settings.aimRate][tier]) return false;
                 refreshes++;
             } else {
                 reaims++;
@@ -313,14 +322,22 @@ final class RemoteSource implements Source {
      * from what it sends. Wider costs sharpness, so no wider than needed.
      */
     private void preferFov(WsClient w, long now) throws IOException {
-        if (Settings.aimZonePct <= 0 || srcFovH <= 0 || now - preferAt < 5000) return;
-        preferAt = now;
+        if (srcFovH <= 0 || now - preferAt < 5000) return;
         float[] d = GlassRenderer.display();
-        double lat = latencyMs / 1000, wantH = Settings.aimZonePct > 40 ? 8 : 4, wantV = Settings.aimZonePct > 40 ? 5 : 3;
-        double needH = d[2] + 2 * (wantH + SPEED_H * lat + 1), needV = d[3] + 2 * (wantV + SPEED_V * lat + 1);
-        double aspect = Math.tan(Math.toRadians(srcFovH / 2)) / Math.tan(Math.toRadians(srcFovV / 2));
-        double fromV = Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(needV / 2)) * aspect));
-        double ideal = Math.max(55, Math.min(100, Math.rint(Math.max(needH, fromV))));
+        double ideal;
+        if (Settings.streamMarginPct > 0) {
+            // A fixed margin: the picture is this much wider than the view (more pixels where you look).
+            ideal = Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(d[2] / 2)) * (1 + Settings.streamMarginPct / 100.0)));
+            ideal = Math.max(30, Math.min(115, Math.rint(ideal)));
+        } else {
+            if (Settings.aimZonePct <= 0) return;
+            double lat = latencyMs / 1000, wantH = Settings.aimZonePct > 40 ? 8 : 4, wantV = Settings.aimZonePct > 40 ? 5 : 3;
+            double needH = d[2] + 2 * (wantH + SPEED_H * lat + 1), needV = d[3] + 2 * (wantV + SPEED_V * lat + 1);
+            double aspect = Math.tan(Math.toRadians(srcFovH / 2)) / Math.tan(Math.toRadians(srcFovV / 2));
+            double fromV = Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(needV / 2)) * aspect));
+            ideal = Math.max(55, Math.min(115, Math.rint(Math.max(needH, fromV))));
+        }
+        preferAt = now;
         if (Math.abs(ideal - srcFovH) < 2) return;
         Log.i(TAG, String.format(java.util.Locale.ROOT, "asking the source for a %.0f° wide view (now %.0f°, latency %.0f ms)", ideal, srcFovH, latencyMs));
         w.sendText(SourceProtocol.prefer(ideal));
@@ -343,6 +360,8 @@ final class RemoteSource implements Source {
                                 Astro.forwardAltitudeDeg(aimQ), Astro.rollDeg(aimQ)));
                         lastPoseSent = now;
                     }
+                    String in = pendingInput.getAndSet(null);
+                    if (in != null) w.sendText(in);
                     preferFov(w, now);
                     Thread.sleep((long) (1000 / hz));
                 } else {
@@ -364,6 +383,11 @@ final class RemoteSource implements Source {
         String msg = SourceProtocol.pointer(kind, headingDeg, altDeg, uv == null ? null : uv[0], uv == null ? null : uv[1], down);
         new Thread(() -> { try { w.sendText(msg); } catch (IOException ignored) { } }, "remote-pointer").start();
     }
+
+    private final java.util.concurrent.atomic.AtomicReference<String> pendingInput = new java.util.concurrent.atomic.AtomicReference<>();
+
+    /** Sent from the pose loop, so only the newest state goes out and messages cannot overtake each other. */
+    @Override public void onInput(float stickX, float stickY, int buttons) { pendingInput.set(SourceProtocol.input(stickX, stickY, buttons)); }
 
     @Override public void recenter(double headingDeg) { pano.recenter(headingDeg); }
 

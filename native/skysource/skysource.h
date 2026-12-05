@@ -62,6 +62,12 @@ typedef struct {
     double u, v;
 } sky_pointer;
 
+/* The phone's on-screen controller (optional; sent when the user turns it on). */
+typedef struct {
+    double stick_x, stick_y; /* -1..1, right and up positive */
+    int a, b, grip, menu, stick_click;
+} sky_input;
+
 typedef struct {
     void *user;
     /* A phone connected and passed the pairing code (display != NULL), or it left (display == NULL). */
@@ -72,6 +78,8 @@ typedef struct {
     void (*on_prefer)(void *user, double fov_h);
     /* Library messages (connects, refusals, errors). NULL: stderr. */
     void (*on_log)(void *user, const char *message);
+    /* Thumbstick and buttons of the phone's on-screen controller changed. The trigger arrives as pointer down/up. */
+    void (*on_input)(void *user, const sky_input *input);
 } sky_callbacks;
 
 typedef struct {

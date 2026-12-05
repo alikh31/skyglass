@@ -41,6 +41,7 @@ final class ControllerUi {
     private final TextView title, subtitle, unlock, diagnostics;
     private final LinearLayout header, bar;
     private final PadView pad;
+    private final GamepadView gamepad;
     private final TextureView qrPreview;
     private QrScanner scanner;
     private View debugPreview;
@@ -73,6 +74,11 @@ final class ControllerUi {
         LinearLayout.LayoutParams padLp = new LinearLayout.LayoutParams(-1, 0, 1f);
         padLp.setMargins(px(12), px(4), px(12), px(8));
         controller.addView(pad, padLp);
+        gamepad = new GamepadView(a);
+        LinearLayout.LayoutParams gpLp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        gpLp.setMargins(px(12), px(4), px(12), px(8));
+        controller.addView(gamepad, gpLp);
+        applyPadMode();
         bar = new LinearLayout(a);
         bar.setPadding(px(8), 0, px(8), px(10));
         barButton("Sources", v -> showSources());
@@ -300,6 +306,8 @@ final class ControllerUi {
             Settings.pointerMode = 1 - Settings.pointerMode;
             PointerHub.I.recenterToHead();
         }));
+        l.addView(choiceRow("Controller buttons", "Shows a thumbstick and buttons on the phone instead of the tap pad. Aim by pointing the phone",
+                () -> Settings.gamepadUi ? "On" : "Off", () -> { Settings.gamepadUi = !Settings.gamepadUi; applyPadMode(); }));
         l.addView(choiceRow("Pointing hand", "The beam starts where this hand holds the phone", () -> Settings.leftHand ? "Left" : "Right",
                 () -> Settings.leftHand = !Settings.leftHand));
         l.addView(stepRow("Touchpad speed", null, () -> Math.round(Settings.padDegPerPx / 0.05f * 100) + "%",
@@ -318,8 +326,15 @@ final class ControllerUi {
         l.addView(choiceRow("Stream aiming", Settings.aimZonePct > 0
                         ? "The remote picture stays put while you look around inside a zone, and re-centres when you leave it"
                         : "The remote picture is re-rendered for every head movement",
-                () -> Settings.aimZonePct == 0 ? "Every movement" : Settings.aimZonePct <= 40 ? "Small zones" : "Large zones",
+                () -> Settings.aimZonePct == 0 ? "Off: every movement" : Settings.aimZonePct <= 40 ? "Small zones" : "Large zones",
                 () -> Settings.aimZonePct = Settings.aimZonePct == 0 ? 60 : Settings.aimZonePct > 40 ? 35 : 0));
+        l.addView(stepRow("Stream margin", "How much wider than your view the remote picture is. Smaller is sharper, but the edge shows sooner on fast turns",
+                () -> Settings.streamMarginPct == 0 ? "Automatic" : Settings.streamMarginPct + "%",
+                () -> Settings.streamMarginPct = Math.max(0, Settings.streamMarginPct - 5),
+                () -> Settings.streamMarginPct = Math.min(100, Settings.streamMarginPct + 5)));
+        l.addView(choiceRow("Updates inside the zone", "How often your head position goes to the source while you stay inside a zone (no effect with stream aiming off)",
+                () -> Settings.aimRate == 0 ? "Slow (2 to 20 a second)" : Settings.aimRate == 1 ? "Medium (8 to 40)" : "Fast (20 to 60)",
+                () -> Settings.aimRate = (Settings.aimRate + 1) % 3));
         l.addView(choiceRow("Smoothing", "Steadies small head movements; adds a little lag", () -> HeadSmoother.NAMES[Settings.smooth],
                 () -> Settings.smooth = (Settings.smooth + 1) % 3));
         l.addView(stepRow("Picture size", "Adjust if things look too spread out or too squeezed",
@@ -548,6 +563,128 @@ final class ControllerUi {
                 default:
                     return false;
             }
+            invalidate();
+            return true;
+        }
+    }
+
+    private void applyPadMode() {
+        pad.setVisibility(Settings.gamepadUi ? View.GONE : View.VISIBLE);
+        gamepad.setVisibility(Settings.gamepadUi ? View.VISIBLE : View.GONE);
+        gamepad.releaseAll();
+    }
+
+    /**
+     * An on-screen controller for the pointing hand: trigger, grip, menu, A, B and a thumbstick, several at
+     * once. The trigger is the pointer press; everything else goes to the source as controller input.
+     */
+    private final class GamepadView extends View {
+        private static final int TRIGGER = 0, GRIP = 1, MENU = 2, A = 3, B = 4, STICK_CLICK = 5, STICK = 6, COUNT = 7;
+        private final String[] names = {"Trigger", "Grip", "Menu", "A", "B", "Stick click", ""};
+        private final int[] bits = {0, Source.BTN_GRIP, Source.BTN_MENU, Source.BTN_A, Source.BTN_B, Source.BTN_STICK, 0};
+        private final android.graphics.RectF[] box = new android.graphics.RectF[COUNT];
+        private final int[] owner = new int[COUNT];
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float stickX, stickY, sentX, sentY;
+        private int sentButtons;
+
+        GamepadView(Context c) {
+            super(c);
+            for (int i = 0; i < COUNT; i++) { box[i] = new android.graphics.RectF(); owner[i] = -1; }
+        }
+
+        @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+            float g = px(8), top = h * 0.26f, mid = h * 0.14f, low = h - top - mid - 2 * g;
+            box[TRIGGER].set(0, 0, w, top);
+            box[GRIP].set(0, top + g, w / 2f - g / 2, top + g + mid);
+            box[MENU].set(w / 2f + g / 2, top + g, w, top + g + mid);
+            float y0 = top + mid + 2 * g, split = w * 0.60f;
+            box[STICK].set(0, y0, split - g / 2, h);
+            float bw = w - split - g / 2, third = (low - 2 * g) / 3;
+            box[B].set(split + g / 2, y0, w, y0 + third);
+            box[A].set(split + g / 2, y0 + third + g, w, y0 + 2 * third + g);
+            box[STICK_CLICK].set(split + g / 2, y0 + 2 * third + 2 * g, w, h);
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float r = px(16);
+            paint.setTextAlign(Paint.Align.CENTER);
+            for (int i = 0; i < COUNT; i++) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(owner[i] >= 0 ? 0xFF1F3347 : PANEL);
+                c.drawRoundRect(box[i], r, r, paint);
+                paint.setColor(owner[i] >= 0 ? ACCENT : DIM);
+                paint.setTextSize(px(i == TRIGGER ? 18 : 15));
+                if (i != STICK) c.drawText(names[i], box[i].centerX(), box[i].centerY() + px(5), paint);
+            }
+            float cx = box[STICK].centerX(), cy = box[STICK].centerY(), rad = stickRadius();
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(px(2));
+            paint.setColor(DIM);
+            c.drawCircle(cx, cy, rad, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(owner[STICK] >= 0 ? ACCENT : DIM);
+            c.drawCircle(cx + stickX * rad, cy - stickY * rad, px(22), paint);
+            if (locked) {
+                paint.setColor(0xFF4A5560);
+                paint.setTextSize(px(12));
+                c.drawText("screen locked", box[TRIGGER].centerX(), box[TRIGGER].bottom - px(10), paint);
+            }
+        }
+
+        private float stickRadius() { return Math.min(box[STICK].width(), box[STICK].height()) / 2 - px(26); }
+
+        private void moveStick(float x, float y) {
+            float rad = Math.max(1, stickRadius());
+            float dx = (x - box[STICK].centerX()) / rad, dy = -(y - box[STICK].centerY()) / rad;
+            float len = (float) Math.hypot(dx, dy);
+            if (len > 1) { dx /= len; dy /= len; }
+            stickX = dx; stickY = dy;
+        }
+
+        void releaseAll() {
+            boolean trigger = owner[TRIGGER] >= 0;
+            for (int i = 0; i < COUNT; i++) owner[i] = -1;
+            stickX = stickY = 0;
+            if (trigger) PointerHub.I.press(false);
+            report();
+            invalidate();
+        }
+
+        private void report() {
+            int buttons = 0;
+            for (int i = 0; i < COUNT; i++) if (owner[i] >= 0) buttons |= bits[i];
+            if (buttons == sentButtons && Math.abs(stickX - sentX) < 0.01f && Math.abs(stickY - sentY) < 0.01f) return;
+            sentButtons = buttons; sentX = stickX; sentY = stickY;
+            Source s = SourceHub.I.current();
+            if (s != null) s.onInput(stickX, stickY, buttons);
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            int action = e.getActionMasked(), idx = e.getActionIndex(), id = e.getPointerId(idx);
+            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+                for (int i = 0; i < COUNT; i++) {
+                    if (owner[i] < 0 && box[i].contains(e.getX(idx), e.getY(idx))) {
+                        owner[i] = id;
+                        if (i == TRIGGER) PointerHub.I.press(true);
+                        if (i == STICK) moveStick(e.getX(idx), e.getY(idx));
+                        break;
+                    }
+                }
+            } else if (action == MotionEvent.ACTION_MOVE) {
+                for (int k = 0; k < e.getPointerCount(); k++) if (e.getPointerId(k) == owner[STICK]) moveStick(e.getX(k), e.getY(k));
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
+                for (int i = 0; i < COUNT; i++) {
+                    if (owner[i] != id) continue;
+                    owner[i] = -1;
+                    if (i == TRIGGER) PointerHub.I.press(false);
+                    if (i == STICK) stickX = stickY = 0;
+                }
+            } else if (action == MotionEvent.ACTION_CANCEL) {
+                releaseAll();
+                return true;
+            } else return false;
+            report();
             invalidate();
             return true;
         }

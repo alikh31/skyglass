@@ -207,6 +207,9 @@ final class XrealOneImu implements GlassesImu {
      * Switches the glasses between one shared image (regular) and one image per eye (side by side: the
      * display becomes 3840x1080). Returns false if the control link is not ready yet.
      */
+    /** The side-by-side state the glasses last confirmed; null until the first confirmed switch. */
+    volatile Boolean stereoConfirmed;
+
     boolean setStereo(boolean on) {
         GlassesControl gc = control;
         if (gc == null) return false;
@@ -214,12 +217,20 @@ final class XrealOneImu implements GlassesImu {
             try {
                 gc.set(GlassesControl.SET_DISPLAY_MODE, on ? 1 : 0);
                 int target = on ? GlassesControl.EDID_WIDE : regularEdid, current = gc.get(GlassesControl.GET_EDID);
-                if (current != target) gc.set(GlassesControl.SET_EDID, target);
                 stereoOn = on;
+                if (current != target) {
+                    // The glasses reconnect their display to switch and sometimes ignore the request, so it only
+                    // counts once a later call reads the wanted entry back (the caller asks again until then).
+                    stereoConfirmed = null;
+                    gc.set(GlassesControl.SET_EDID, target);
+                    Log.i(TAG, "asked the glasses for " + (on ? "side by side" : "regular") + " display");
+                } else {
+                    stereoConfirmed = on;
+                    Log.i(TAG, "display mode " + (on ? "side by side" : "regular"));
+                }
                 gc.set(GlassesControl.SET_SPATIAL_MODE, GlassesControl.MODE_FOLLOW);
-                Log.i(TAG, "display mode " + (on ? "side by side" : "regular"));
             } catch (IOException | RuntimeException e) {
-                Log.w(TAG, "display mode switch failed: " + e.getMessage());
+                Log.w(TAG, "display mode switch failed (will retry): " + e.getMessage());
             }
         }, "xreal-one-stereo").start();
         return true;

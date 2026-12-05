@@ -17,6 +17,20 @@ Sky Glass is MIT-licensed (see [LICENSE](./LICENSE)). It uses or builds on the f
   (Anderson E., & Francis, 2012); constellation lines from the IAU constellation pages with
   modifications by Olaf Frohn.
 
+## SteamVR connector (`bridge/steamvr/`)
+
+- **ALVR** <https://github.com/alvr-org/ALVR>, commit `4401c90e11bc73bd115bde46a198892f93cf7829`: the SteamVR driver, Vulkan capture layer
+  and Linux encoder C++ are taken from ALVR, MIT License, Copyright (c) 2018-2019 polygraphene,
+  Copyright (c) 2020-2024 alvr-org (`bridge/steamvr/third_party/alvr/LICENSE`). The capture layer also
+  carries Copyright (c) 2019 Arm Limited (`bridge/steamvr/third_party/alvr/layer/LICENSE`). Changes are
+  listed in `bridge/steamvr/third_party/alvr/CHANGES.md`. ALVR's software (x264, GPL) encoder is not included.
+- **OpenVR SDK** (Valve Corporation), headers and `libopenvr_api.so`, BSD 3-Clause License
+  (`bridge/steamvr/third_party/openvr/LICENSE`).
+- **FFmpeg n8.1**, statically linked into `driver_skyglass.so`, built without GPL or non-free parts, used
+  under the GNU LGPL 2.1 or later; built by `bridge/steamvr/build-deps.sh` with the patches in
+  `bridge/steamvr/third_party/ffmpeg/patches` (from ALVR). See `bridge/steamvr/third_party/ffmpeg/NOTICE.md`.
+- **nv-codec-headers** n12.1.14.0 (MIT) and **Vulkan-Headers** 1.4.338 (Apache-2.0 / MIT), build time only.
+
 ## Community protocol work
 
 No XREAL code or firmware is included. The glasses protocols are implemented from public

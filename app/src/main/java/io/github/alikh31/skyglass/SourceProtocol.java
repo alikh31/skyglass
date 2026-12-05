@@ -35,6 +35,22 @@ final class SourceProtocol {
         }
     }
 
+    static String input(float stickX, float stickY, int buttons) {
+        try {
+            JSONArray b = new JSONArray();
+            if ((buttons & Source.BTN_A) != 0) b.put("a");
+            if ((buttons & Source.BTN_B) != 0) b.put("b");
+            if ((buttons & Source.BTN_GRIP) != 0) b.put("grip");
+            if ((buttons & Source.BTN_MENU) != 0) b.put("menu");
+            if ((buttons & Source.BTN_STICK) != 0) b.put("stick");
+            return new JSONObject().put("type", "input")
+                    .put("stick", new JSONArray().put(Math.round(stickX * 1000) / 1000.0).put(Math.round(stickY * 1000) / 1000.0))
+                    .put("buttons", b).toString();
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** q: head orientation (w, x, y, z), camera axes (right, up, back) to world axes (east, north, up). */
     static String pose(long timeMs, float[] q, double yaw, double pitch, double roll) {
         try {

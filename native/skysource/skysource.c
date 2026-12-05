@@ -461,6 +461,23 @@ static void handle_text(sky_source *s, const char *m) {
         p.u = jnum(m, "u", 0);
         p.v = jnum(m, "v", 0);
         s->cb.on_pointer(s->cb.user, &p);
+    } else if (!strcmp(type, "input")) {
+        if (!s->cb.on_input) return;
+        sky_input in;
+        memset(&in, 0, sizeof in);
+        const char *st = jfind(m, "stick");
+        if (st && *st == '[') {
+            const char *c = jws(st + 1);
+            in.stick_x = get_num(c);
+            c = jws(jskip(c));
+            if (*c == ',') in.stick_y = get_num(jws(c + 1));
+        }
+        in.a = jarray_has(m, "buttons", "a");
+        in.b = jarray_has(m, "buttons", "b");
+        in.grip = jarray_has(m, "buttons", "grip");
+        in.menu = jarray_has(m, "buttons", "menu");
+        in.stick_click = jarray_has(m, "buttons", "stick");
+        s->cb.on_input(s->cb.user, &in);
     } else if (!strcmp(type, "prefer")) {
         double f = jnum(m, "fovH", 0);
         if (f > 0 && s->cb.on_prefer) s->cb.on_prefer(s->cb.user, f);

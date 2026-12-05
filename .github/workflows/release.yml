@@ -1,6 +1,6 @@
 # Pushing a tag vX.Y.Z builds the signed APK and the C library and publishes a GitHub release with:
 #   skyglass-X.Y.Z.apk, libskysource-X.Y.Z-linux-x86_64.tar.gz (library, header, sky_pipe),
-#   skysource.h, SOURCE-CONTRACT.md and SHA256SUMS.
+#   skyglass-steamvr-X.Y.Z-linux-x86_64.tar.gz (SteamVR connector), skysource.h, SOURCE-CONTRACT.md and SHA256SUMS.
 # Needs repository secrets: SKYGLASS_KEYSTORE_BASE64, SKYGLASS_KEYSTORE_PASSWORD, SKYGLASS_KEY_ALIAS,
 # SKYGLASS_KEY_PASSWORD. The tag must match versionName in app/build.gradle.
 name: release
@@ -11,7 +11,7 @@ permissions:
   contents: write
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -34,6 +34,18 @@ jobs:
           rm -f "$RUNNER_TEMP/release.jks"
       - name: Build libskysource
         run: make -C native
+      - name: Install SteamVR connector build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential pkg-config xxd nasm curl unzip patch \
+            libvulkan-dev libdrm-dev libva-dev libx11-dev libxrandr-dev
+      - uses: actions/cache@v4
+        with:
+          path: bridge/steamvr/build/deps/prefix
+          key: bridge-deps-${{ hashFiles('bridge/steamvr/build-deps.sh', 'bridge/steamvr/third_party/ffmpeg/patches/*') }}
+      - name: Build the SteamVR connector
+        working-directory: bridge/steamvr
+        run: ./build-deps.sh && make -j4
       - name: Collect assets
         run: |
           mkdir -p dist/libskysource-$VERSION-linux-x86_64
@@ -43,6 +55,8 @@ jobs:
           tar -C dist -czf dist/libskysource-$VERSION-linux-x86_64.tar.gz libskysource-$VERSION-linux-x86_64
           rm -r dist/libskysource-$VERSION-linux-x86_64
           cp native/skysource/skysource.h docs/SOURCE-CONTRACT.md dist/
+          tar -C bridge/steamvr/dist --transform "s,^skyglass,skyglass-steamvr-$VERSION," \
+              -czf dist/skyglass-steamvr-$VERSION-linux-x86_64.tar.gz skyglass
           (cd dist && sha256sum * > SHA256SUMS)
       - name: Publish release
         env:

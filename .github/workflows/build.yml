@@ -41,3 +41,31 @@ jobs:
             native/out/libskysource.a
             native/out/sky_pipe
             native/skysource/skysource.h
+  bridge:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential pkg-config xxd nasm curl unzip patch \
+            libvulkan-dev libdrm-dev libva-dev libx11-dev libxrandr-dev
+      - uses: actions/cache@v4
+        with:
+          path: bridge/steamvr/build/deps/prefix
+          key: bridge-deps-${{ hashFiles('bridge/steamvr/build-deps.sh', 'bridge/steamvr/third_party/ffmpeg/patches/*') }}
+      - name: Build FFmpeg (pinned, patched) and the connector
+        working-directory: bridge/steamvr
+        run: ./build-deps.sh && make -j4
+      - name: Check the result
+        working-directory: bridge/steamvr/dist/skyglass
+        run: |
+          test -f bin/linux64/driver_skyglass.so && test -f layer/libskyglass_capture_layer.so
+          nm -D bin/linux64/driver_skyglass.so | grep -q ' T HmdDriverFactory'
+          nm -D layer/libskyglass_capture_layer.so | grep -q ' T SKYGLASS_Negotiate'
+          ! ldd bin/linux64/driver_skyglass.so | grep -q 'not found'
+          bash -n scripts/install.sh scripts/steamvr-launch.sh scripts/vrcompositor-wrapper.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skyglass-steamvr-linux-x86_64
+          path: bridge/steamvr/dist/skyglass

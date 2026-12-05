@@ -30,11 +30,17 @@ final class Settings {
     /** Touchpad speed, degrees of pointer travel per pixel of finger travel. */
     static volatile float padDegPerPx = 0.05f;
     static volatile boolean pointerVisible = true;
+    /** Show a thumbstick and buttons on the controller page instead of the tap pad. */
+    static volatile boolean gamepadUi = false;
     /**
      * Viewport streams: how far the head may turn inside the streamed picture before the source is asked to
      * re-aim, as a percentage of the spare angle around the glasses' view. 0 = re-aim on every movement.
      */
     static volatile int aimZonePct = 60;
+    /** How much wider than the glasses' view a remote picture should be, percent; 0 = worked out from zone and latency. */
+    static volatile int streamMarginPct = 0;
+    /** How often the head pose goes to the source while inside a zone: 0 slow, 1 medium, 2 fast. */
+    static volatile int aimRate = 0;
     /** The hand that holds the phone; the beam starts on that side. */
     static volatile boolean leftHand;
     /** Development: decode every viewport frame on the network thread (the old behaviour) to compare latency. */
@@ -71,7 +77,10 @@ final class Settings {
         pointerMode = p.getInt("pointerMode", PointerHub.BEAM) == PointerHub.PAD ? PointerHub.PAD : PointerHub.BEAM;
         padDegPerPx = Math.max(0.01f, Math.min(0.2f, p.getFloat("padDegPerPx", 0.05f)));
         pointerVisible = p.getBoolean("pointerVisible", true);
+        gamepadUi = p.getBoolean("gamepadUi", false);
         aimZonePct = Math.max(0, Math.min(90, p.getInt("aimZonePct", 60)));
+        streamMarginPct = Math.max(0, Math.min(100, p.getInt("streamMarginPct", 0)));
+        aimRate = Math.max(0, Math.min(2, p.getInt("aimRate", 0)));
         leftHand = p.getBoolean("leftHand", false);
         outputAsActivity = p.getBoolean("outputAsActivity", false);
         compassAuto = p.getBoolean("compassAuto", true);
@@ -90,7 +99,7 @@ final class Settings {
     static void save(SharedPreferences p) {
         SharedPreferences.Editor e = p.edit()
                 .putBoolean("lines", lines).putBoolean("labels", labels).putBoolean("grid", grid).putInt("shade", shade).putInt("extraMs", extraMs).putInt("smooth", smooth)
-                .putInt("pointerMode", pointerMode).putFloat("padDegPerPx", padDegPerPx).putBoolean("pointerVisible", pointerVisible).putInt("aimZonePct", aimZonePct).putBoolean("leftHand", leftHand)
+                .putInt("pointerMode", pointerMode).putFloat("padDegPerPx", padDegPerPx).putBoolean("pointerVisible", pointerVisible).putBoolean("gamepadUi", gamepadUi).putInt("aimZonePct", aimZonePct).putInt("streamMarginPct", streamMarginPct).putInt("aimRate", aimRate).putBoolean("leftHand", leftHand)
                 .putBoolean("outputAsActivity", outputAsActivity)
                 .putBoolean("compassAuto", compassAuto).putBoolean("magBiasValid", magBiasValid)
                 .putFloat("magBias0", magBias[0]).putFloat("magBias1", magBias[1]).putFloat("magBias2", magBias[2])
