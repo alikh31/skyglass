@@ -41,8 +41,10 @@ standby, no frame throttling, no motion smoothing.
 
 ## Controls
 
-The phone's pointer is the right-hand controller: aim and trigger (press on the pointer pad). Other VR
-buttons are not available from the phone. A gamepad keeps working as a plain gamepad in games that support
+The phone is the right-hand controller: point it to aim, press the pad for the trigger. With "Controller
+buttons" turned on in the app's settings the phone shows a thumbstick and Trigger, Grip, Menu, A, B and
+Stick click instead of the pad (Menu is the right controller's system button, which opens the SteamVR
+dashboard). The on-screen controller has been checked with a test client but not yet in a game. A gamepad keeps working as a plain gamepad in games that support
 one. Optionally `gamepad = /dev/input/js0` maps an Xbox-style gamepad onto both VR controllers' buttons and
 sticks; this is untested beyond one short trial.
 

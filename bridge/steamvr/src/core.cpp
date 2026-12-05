@@ -203,6 +203,7 @@ struct SentPose {
 std::mutex state_lock;
 sky_source* source = nullptr;
 sky_pose phone_pose;
+sky_input phone_input = {};
 bool have_pose = false, have_pointer = false, pointer_down = false;
 double pointer_yaw = 0, pointer_pitch = 0;
 uint64_t pointer_pulse_until = 0, pointer_last_up = 0;
@@ -225,6 +226,7 @@ void on_client(void*, const sky_display* d) {
         logf("INFO", "phone left");
         std::lock_guard<std::mutex> g(state_lock);
         have_pose = have_pointer = pointer_down = false;
+        phone_input = sky_input{};
     }
 }
 
@@ -248,6 +250,11 @@ void on_pointer(void*, const sky_pointer* p) {
         // a tap may arrive as down+up+click or as click alone: only pulse when no press was just seen
         if (!pointer_down && now - pointer_last_up > 400000000ull) pointer_pulse_until = now + 120000000ull;
     } else pointer_down = p->down;
+}
+
+void on_input(void*, const sky_input* in) {
+    std::lock_guard<std::mutex> g(state_lock);
+    phone_input = *in;
 }
 
 void on_prefer(void*, double f) {
@@ -340,42 +347,44 @@ float stick(int axis) {
     return fabsf(v) < 0.12f ? 0 : v;
 }
 
+// What each hand's controller should report: gamepad (if mapped) plus the phone's on-screen controller on the
+// phone's hand. Touch layout: the right controller has A, B and system; the left has X, Y and menu.
 void send_inputs(bool phone_trigger) {
-    const char* phone_hand = cfg.left_hand ? "left" : "right";
-    float lt = 0, rt = 0;
+    struct Hand { float x = 0, y = 0, trigger = 0, grip = 0; bool click = false, one = false, two = false, menu = false; } h[2]; // 0 left, 1 right
     if (pad_present) {
         // Xbox layout on the Linux joystick interface: axes LX LY LT RX RY RT, buttons A B X Y LB RB Back Start Guide L3 R3
-        float lx = stick(0), ly = -stick(1), rx = stick(3), ry = -stick(4);
-        lt = (pad_axis[2] + 32767) / 65534.0f;
-        rt = (pad_axis[5] + 32767) / 65534.0f;
-        put("left", "thumbstick/x", lx, true);
-        put("left", "thumbstick/y", ly, true);
-        put("left", "thumbstick/touch", lx != 0 || ly != 0, false);
-        put("left", "thumbstick/click", pad_button[9], false);
-        put("right", "thumbstick/x", rx, true);
-        put("right", "thumbstick/y", ry, true);
-        put("right", "thumbstick/touch", rx != 0 || ry != 0, false);
-        put("right", "thumbstick/click", pad_button[10], false);
-        put("right", "a/click", pad_button[0], false);
-        put("right", "a/touch", pad_button[0], false);
-        put("right", "b/click", pad_button[1], false);
-        put("right", "b/touch", pad_button[1], false);
-        put("left", "x/click", pad_button[2], false);
-        put("left", "x/touch", pad_button[2], false);
-        put("left", "y/click", pad_button[3], false);
-        put("left", "y/touch", pad_button[3], false);
-        put("left", "squeeze/value", pad_button[4] ? 1.0f : 0.0f, true);
-        put("right", "squeeze/value", pad_button[5] ? 1.0f : 0.0f, true);
-        put("left", "menu/click", pad_button[7], false);
-        put("right", "system/click", pad_button[6] || pad_button[8], false);
+        h[0].x = stick(0); h[0].y = -stick(1); h[1].x = stick(3); h[1].y = -stick(4);
+        h[0].trigger = (pad_axis[2] + 32767) / 65534.0f; h[1].trigger = (pad_axis[5] + 32767) / 65534.0f;
+        h[0].click = pad_button[9]; h[1].click = pad_button[10];
+        h[1].one = pad_button[0]; h[1].two = pad_button[1]; h[0].one = pad_button[2]; h[0].two = pad_button[3];
+        h[0].grip = pad_button[4] ? 1.0f : 0.0f; h[1].grip = pad_button[5] ? 1.0f : 0.0f;
+        h[0].menu = pad_button[7]; h[1].menu = pad_button[6] || pad_button[8];
     }
-    for (int h = 0; h < 2; h++) {
-        const char* hand = h ? "right" : "left";
-        float v = h ? rt : lt;
-        if (phone_trigger && !strcmp(hand, phone_hand)) v = 1.0f;
-        if (v < 0.03f) v = 0;
-        put(hand, "trigger/touch", v > 0, false);
-        put(hand, "trigger/value", v, true);
+    sky_input in;
+    {
+        std::lock_guard<std::mutex> g(state_lock);
+        in = phone_input;
+    }
+    Hand& mine = h[cfg.left_hand ? 0 : 1];
+    if (in.stick_x != 0 || in.stick_y != 0) { mine.x = (float)in.stick_x; mine.y = (float)in.stick_y; }
+    mine.click |= in.stick_click != 0; mine.one |= in.a != 0; mine.two |= in.b != 0; mine.menu |= in.menu != 0;
+    if (in.grip) mine.grip = 1.0f;
+    if (phone_trigger) mine.trigger = 1.0f;
+    for (int k = 0; k < 2; k++) {
+        const char* hand = k ? "right" : "left";
+        float t = h[k].trigger < 0.03f ? 0 : h[k].trigger;
+        put(hand, "thumbstick/x", h[k].x, true);
+        put(hand, "thumbstick/y", h[k].y, true);
+        put(hand, "thumbstick/touch", h[k].x != 0 || h[k].y != 0 || h[k].click, false);
+        put(hand, "thumbstick/click", h[k].click, false);
+        put(hand, k ? "a/click" : "x/click", h[k].one, false);
+        put(hand, k ? "a/touch" : "x/touch", h[k].one, false);
+        put(hand, k ? "b/click" : "y/click", h[k].two, false);
+        put(hand, k ? "b/touch" : "y/touch", h[k].two, false);
+        put(hand, "squeeze/value", h[k].grip, true);
+        put(hand, k ? "system/click" : "menu/click", h[k].menu, false);
+        put(hand, "trigger/touch", t > 0, false);
+        put(hand, "trigger/value", t, true);
     }
 }
 
@@ -789,6 +798,7 @@ void InitializeRuntime() {
     sc.callbacks.on_pointer = on_pointer;
     sc.callbacks.on_prefer = on_prefer;
     sc.callbacks.on_log = on_source_log;
+    sc.callbacks.on_input = on_input;
     source = sky_source_start(&sc);
     if (!source) logf("ERROR", "cannot listen on port %d; the phone will not be able to connect", cfg.port);
 

@@ -29,12 +29,12 @@
 
 > [!WARNING]
 > Linux only, verified on **one machine**: Ubuntu 24.04, X11, NVIDIA RTX 5090 (driver 580), SteamVR 2.19.6.
-> The AMD/Intel (VAAPI) encoder path has never run. The install scripts are **untested** in their
-> current form.
+> The AMD/Intel (VAAPI) encoder path has never run. Install, status and the launch script are verified
+> on that machine; `install.sh uninstall` as a script and any second machine are **untested**.
 
 Download `skyglass-steamvr-<version>-linux-x86_64.tar.gz` from [Releases](../../releases) and follow
 [`bridge/steamvr/README.md`](./bridge/steamvr/README.md). Limits: head rotation only (no position);
-the phone pointer is the right-hand controller's aim and trigger only; needs a GPU with hardware H.264
+the phone is the right-hand controller (aim, trigger, and optionally an on-screen thumbstick and buttons, not yet tried in a game); needs a GPU with hardware H.264
 encoding and a connected display; pairing is a short code over plain WebSocket on the local network;
 a SteamVR update restores the stock compositor until SteamVR is next started through the launch option.
 

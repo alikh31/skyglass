@@ -258,7 +258,6 @@ final class RemoteSource implements Source {
      * A head that has moved less than STILL_DEG sends nothing (apart from the half-second repeat).
      */
     private static final double[] RANGE = {0.40, 0.75};
-    private static final double[] RATE_HZ = {2, 8, 20};
     /** Updates a second in the inner, middle and outer part of the zone, for the slow, medium and fast setting. */
     private static final double[][] RATES = {{2, 8, 20}, {8, 20, 40}, {20, 40, 60}};
     private static final double STILL_DEG = 0.5;
@@ -276,7 +275,7 @@ final class RemoteSource implements Source {
      * zone, so the source keeps rendering one steady view and the phone alone follows the head. The zone is
      * what is left of the picture's spare angle after the distance the head can travel while a new view is on
      * its way: zone = (stream angle - glasses angle) / 2 - speed x latency. Inside it the view is refreshed
-     * at a slow rate (see RATE_HZ); leaving it re-centres at once. Every new view is centred on where the head
+     * at a slow rate (see RATES); leaving it re-centres at once. Every new view is centred on where the head
      * will be when it arrives. Returns true when the pose changed.
      */
     private boolean aim(float[] head) {
@@ -361,6 +360,8 @@ final class RemoteSource implements Source {
                                 Astro.forwardAltitudeDeg(aimQ), Astro.rollDeg(aimQ)));
                         lastPoseSent = now;
                     }
+                    String in = pendingInput.getAndSet(null);
+                    if (in != null) w.sendText(in);
                     preferFov(w, now);
                     Thread.sleep((long) (1000 / hz));
                 } else {
@@ -382,6 +383,11 @@ final class RemoteSource implements Source {
         String msg = SourceProtocol.pointer(kind, headingDeg, altDeg, uv == null ? null : uv[0], uv == null ? null : uv[1], down);
         new Thread(() -> { try { w.sendText(msg); } catch (IOException ignored) { } }, "remote-pointer").start();
     }
+
+    private final java.util.concurrent.atomic.AtomicReference<String> pendingInput = new java.util.concurrent.atomic.AtomicReference<>();
+
+    /** Sent from the pose loop, so only the newest state goes out and messages cannot overtake each other. */
+    @Override public void onInput(float stickX, float stickY, int buttons) { pendingInput.set(SourceProtocol.input(stickX, stickY, buttons)); }
 
     @Override public void recenter(double headingDeg) { pano.recenter(headingDeg); }
 

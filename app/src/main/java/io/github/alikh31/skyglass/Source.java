@@ -7,6 +7,7 @@ package io.github.alikh31.skyglass;
  */
 interface Source {
     int MOVE = 0, DOWN = 1, UP = 2, CLICK = 3;
+    int BTN_A = 1, BTN_B = 2, BTN_GRIP = 4, BTN_MENU = 8, BTN_STICK = 16;
 
     String title();
 
@@ -22,6 +23,9 @@ interface Source {
 
     /** Pointer activity in world angles: heading (degrees clockwise from the frame's north) and altitude. */
     default void onPointer(int event, double headingDeg, double altDeg, boolean down) { }
+
+    /** The on-screen controller: thumbstick position (-1..1, up and right positive) and pressed buttons (BTN_*). */
+    default void onInput(float stickX, float stickY, int buttons) { }
 
     /** Moves the content so its centre is at this heading (user asked to recentre). */
     default void recenter(double headingDeg) { }

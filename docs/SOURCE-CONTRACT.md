@@ -60,6 +60,17 @@ z backwards) into world axes (x east, y north, z up); the camera looks along its
 are the same orientation in degrees for convenience (`roll` positive with the right ear down). `t` is the
 phone's clock in milliseconds.
 
+`input`, the phone's on-screen controller, sent when the user has turned it on and something changed (at most
+as often as poses). It always carries the whole state:
+
+```json
+{"type":"input","stick":[0.42,-0.8],"buttons":["a","grip"]}
+```
+
+`stick` is the thumbstick, x then y, from -1 to 1 with right and up positive. `buttons` lists what is held:
+`a`, `b`, `grip`, `menu`, `stick` (the thumbstick pressed in). The controller's trigger is not in here: it
+arrives as `pointer` `down` and `up`, as before.
+
 `prefer` (viewport sources, optional to honour): the horizontal angle the client would like the picture to cover.
 
 ```json
